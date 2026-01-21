@@ -1,0 +1,771 @@
+import React, { useState, useEffect } from 'react';
+
+const NQueensSolver = () => {
+  const [boardSize, setBoardSize] = useState(8);
+  const [solutions, setSolutions] = useState([]);
+  const [currentSolution, setCurrentSolution] = useState(0);
+  const [isSolving, setIsSolving] = useState(false);
+  const [solveTime, setSolveTime] = useState(0);
+  const [animationSpeed, setAnimationSpeed] = useState(50);
+  const [showAnimation, setShowAnimation] = useState(true);
+  const [stepHistory, setStepHistory] = useState([]);
+  const [currentStep, setCurrentStep] = useState(0);
+
+  // Initialize empty board
+  const createEmptyBoard = () => {
+    return Array(boardSize).fill().map(() => Array(boardSize).fill('.'));
+  };
+
+  // Check if placing queen at (row, col) is safe
+  const isSafe = (board, row, col) => {
+    // Check row on left side
+    for (let i = 0; i < col; i++) {
+      if (board[row][i] === 'Q') return false;
+    }
+
+    // Check upper diagonal on left side
+    for (let i = row, j = col; i >= 0 && j >= 0; i--, j--) {
+      if (board[i][j] === 'Q') return false;
+    }
+
+    // Check lower diagonal on left side
+    for (let i = row, j = col; i < boardSize && j >= 0; i++, j--) {
+      if (board[i][j] === 'Q') return false;
+    }
+
+    return true;
+  };
+
+  // Get threatened cells for visualization
+  const getThreatenedCells = (board) => {
+    const threatened = Array(boardSize).fill().map(() => Array(boardSize).fill(false));
+    
+    for (let row = 0; row < boardSize; row++) {
+      for (let col = 0; col < boardSize; col++) {
+        if (board[row][col] === 'Q') {
+          // Mark entire row and column
+          for (let i = 0; i < boardSize; i++) {
+            threatened[row][i] = true;
+            threatened[i][col] = true;
+          }
+          
+          // Mark diagonals
+          for (let i = 1; i < boardSize; i++) {
+            if (row + i < boardSize && col + i < boardSize) threatened[row + i][col + i] = true;
+            if (row - i >= 0 && col - i >= 0) threatened[row - i][col - i] = true;
+            if (row + i < boardSize && col - i >= 0) threatened[row + i][col - i] = true;
+            if (row - i >= 0 && col + i < boardSize) threatened[row - i][col + i] = true;
+          }
+        }
+      }
+    }
+    
+    return threatened;
+  };
+
+  // Solve N-Queens using backtracking
+  const solveNQueens = () => {
+    const startTime = performance.now();
+    const allSolutions = [];
+    const board = createEmptyBoard();
+    const history = [];
+
+    const solve = (col, currentBoard) => {
+      if (col >= boardSize) {
+        allSolutions.push(currentBoard.map(row => [...row]));
+        return true;
+      }
+
+      let foundSolution = false;
+      for (let row = 0; row < boardSize; row++) {
+        if (isSafe(currentBoard, row, col)) {
+          // Place queen
+          currentBoard[row][col] = 'Q';
+          history.push({
+            action: 'place',
+            row,
+            col,
+            board: currentBoard.map(r => [...r])
+          });
+
+          // Recur to place rest of the queens
+          if (solve(col + 1, currentBoard)) {
+            foundSolution = true;
+          }
+
+          // Backtrack
+          currentBoard[row][col] = '.';
+          history.push({
+            action: 'remove',
+            row,
+            col,
+            board: currentBoard.map(r => [...r])
+          });
+        }
+      }
+      
+      return foundSolution;
+    };
+
+    // Find all solutions
+    for (let col = 0; col < boardSize; col++) {
+      const board = createEmptyBoard();
+      solve(0, board);
+    }
+
+    const endTime = performance.now();
+    setSolveTime(endTime - startTime);
+    setStepHistory(history);
+    return allSolutions;
+  };
+
+  // Handle solve action
+  const handleSolve = () => {
+    setIsSolving(true);
+    setCurrentSolution(0);
+    setCurrentStep(0);
+    
+    setTimeout(() => {
+      const result = solveNQueens();
+      setSolutions(result);
+      setIsSolving(false);
+      
+      if (result.length > 0) {
+        setCurrentSolution(0);
+      }
+    }, 100);
+  };
+
+  // Handle board size change
+  const handleBoardSizeChange = (e) => {
+    const size = parseInt(e.target.value);
+    if (size >= 1 && size <= 12) {
+      setBoardSize(size);
+      setSolutions([]);
+      setCurrentSolution(0);
+      setCurrentStep(0);
+    }
+  };
+
+  // Navigate solutions
+  const nextSolution = () => {
+    if (currentSolution < solutions.length - 1) {
+      setCurrentSolution(currentSolution + 1);
+      setCurrentStep(0);
+    }
+  };
+
+  const prevSolution = () => {
+    if (currentSolution > 0) {
+      setCurrentSolution(currentSolution - 1);
+      setCurrentStep(0);
+    }
+  };
+
+  // Step through animation
+  const nextStep = () => {
+    if (currentStep < stepHistory.length - 1) {
+      setCurrentStep(currentStep + 1);
+    }
+  };
+
+  const prevStep = () => {
+    if (currentStep > 0) {
+      setCurrentStep(currentStep - 1);
+    }
+  };
+
+  // Reset to solution view
+  const resetToSolution = () => {
+    setCurrentStep(stepHistory.length - 1);
+  };
+
+  // Auto-play animation
+  useEffect(() => {
+    let timer;
+    if (showAnimation && stepHistory.length > 0 && currentStep < stepHistory.length - 1) {
+      timer = setTimeout(() => {
+        setCurrentStep(currentStep + 1);
+      }, animationSpeed);
+    }
+    return () => clearTimeout(timer);
+  }, [showAnimation, currentStep, stepHistory.length, animationSpeed]);
+
+  // Initialize on mount
+  useEffect(() => {
+    handleSolve();
+  }, []);
+
+  // Get current board state
+  const getCurrentBoard = () => {
+    if (showAnimation && stepHistory.length > 0 && currentStep < stepHistory.length) {
+      return stepHistory[currentStep].board;
+    }
+    return solutions[currentSolution] || createEmptyBoard();
+  };
+
+  const currentBoard = getCurrentBoard();
+  const threatenedCells = getThreatenedCells(currentBoard);
+
+  // Calculate queens placed
+  const queensPlaced = currentBoard.flat().filter(cell => cell === 'Q').length;
+
+  return (
+    <div style={styles.container}>
+      <header style={styles.header}>
+        <h1 style={styles.title}>N-Queens Problem Solver</h1>
+        <p style={styles.subtitle}>
+          Place {boardSize} queens on a {boardSize}×{boardSize} chessboard so that no two queens threaten each other.
+        </p>
+      </header>
+
+      <div style={styles.controls}>
+        <div style={styles.controlGroup}>
+          <label style={styles.label}>Board Size (N):</label>
+          <select 
+            value={boardSize} 
+            onChange={handleBoardSizeChange}
+            disabled={isSolving}
+            style={styles.select}
+          >
+            {[4, 5, 6, 7, 8, 9, 10].map(n => (
+              <option key={n} value={n}>{n}×{n}</option>
+            ))}
+          </select>
+        </div>
+
+        <div style={styles.controlGroup}>
+          <label style={styles.label}>Animation Speed:</label>
+          <input
+            type="range"
+            min="10"
+            max="500"
+            value={animationSpeed}
+            onChange={(e) => setAnimationSpeed(parseInt(e.target.value))}
+            style={styles.slider}
+          />
+          <span style={styles.speedValue}>{animationSpeed}ms</span>
+        </div>
+
+        <button 
+          onClick={handleSolve}
+          disabled={isSolving}
+          style={styles.button}
+        >
+          {isSolving ? 'Solving...' : 'Solve N-Queens'}
+        </button>
+
+        <label style={styles.checkboxLabel}>
+          <input
+            type="checkbox"
+            checked={showAnimation}
+            onChange={(e) => setShowAnimation(e.target.checked)}
+            style={styles.checkbox}
+          />
+          Show Animation
+        </label>
+      </div>
+
+      <div style={styles.mainContent}>
+        {/* Chessboard Visualization */}
+        <div style={styles.boardContainer}>
+          <div style={styles.boardHeader}>
+            <h2 style={styles.boardTitle}>{boardSize}×{boardSize} Chessboard</h2>
+            <div style={styles.stats}>
+              <div style={styles.stat}>
+                <span style={styles.statLabel}>Queens:</span>
+                <span style={styles.statValue}>{queensPlaced}/{boardSize}</span>
+              </div>
+              <div style={styles.stat}>
+                <span style={styles.statLabel}>Solutions:</span>
+                <span style={styles.statValue}>{solutions.length}</span>
+              </div>
+              {solveTime > 0 && (
+                <div style={styles.stat}>
+                  <span style={styles.statLabel}>Time:</span>
+                  <span style={styles.statValue}>{solveTime.toFixed(2)}ms</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Chessboard Grid */}
+          <div style={styles.chessboard}>
+            {currentBoard.map((row, rowIndex) => (
+              <div key={rowIndex} style={styles.boardRow}>
+                {row.map((cell, colIndex) => (
+                  <div
+                    key={`${rowIndex}-${colIndex}`}
+                    style={{
+                      ...styles.boardCell,
+                      backgroundColor: (rowIndex + colIndex) % 2 === 0 ? '#f0d9b5' : '#b58863',
+                      border: threatenedCells[rowIndex][colIndex] && cell !== 'Q' 
+                        ? '2px solid #ff4444' 
+                        : '1px solid #888',
+                      opacity: threatenedCells[rowIndex][colIndex] && cell !== 'Q' ? 0.7 : 1
+                    }}
+                  >
+                    {cell === 'Q' && (
+                      <div style={styles.queen}>♛</div>
+                    )}
+                    <div style={styles.cellCoords}>
+                      {rowIndex},{colIndex}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+
+          {/* Solution Navigation */}
+          {solutions.length > 0 && (
+            <div style={styles.solutionNav}>
+              <button 
+                onClick={prevSolution}
+                disabled={currentSolution === 0}
+                style={styles.navButton}
+              >
+                ◀ Previous
+              </button>
+              <div style={styles.solutionInfo}>
+                Solution {currentSolution + 1} of {solutions.length}
+              </div>
+              <button 
+                onClick={nextSolution}
+                disabled={currentSolution === solutions.length - 1}
+                style={styles.navButton}
+              >
+                Next ▶
+              </button>
+            </div>
+          )}
+
+          {/* Animation Controls */}
+          {showAnimation && stepHistory.length > 0 && (
+            <div style={styles.animationControls}>
+              <button 
+                onClick={prevStep}
+                disabled={currentStep === 0}
+                style={styles.smallButton}
+              >
+                ◀ Step
+              </button>
+              <div style={styles.stepInfo}>
+                Step {currentStep + 1} of {stepHistory.length}
+                {stepHistory[currentStep] && (
+                  <div style={styles.stepAction}>
+                    {stepHistory[currentStep].action === 'place' ? 'Placed Queen' : 'Removed Queen'} 
+                    at ({stepHistory[currentStep].row}, {stepHistory[currentStep].col})
+                  </div>
+                )}
+              </div>
+              <button 
+                onClick={nextStep}
+                disabled={currentStep === stepHistory.length - 1}
+                style={styles.smallButton}
+              >
+                Step ▶
+              </button>
+              <button 
+                onClick={resetToSolution}
+                style={styles.smallButton}
+              >
+                Show Solution
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Information Panel */}
+        <div style={styles.infoPanel}>
+          <div style={styles.section}>
+            <h3 style={styles.sectionTitle}>📚 Problem Definition</h3>
+            <p style={styles.text}>
+              The N-Queens puzzle is the problem of placing N chess queens on an N×N chessboard 
+              so that no two queens threaten each other. A queen can attack horizontally, 
+              vertically, and diagonally.
+            </p>
+          </div>
+
+          <div style={styles.section}>
+            <h3 style={styles.sectionTitle}>⚡ Backtracking Algorithm</h3>
+            <ol style={styles.algorithm}>
+              <li>Start from the leftmost column</li>
+              <li>If all queens are placed, return true</li>
+              <li>For each row in the current column:
+                <ul>
+                  <li>If the queen can be placed safely, mark this cell</li>
+                  <li>Recursively check if this leads to a solution</li>
+                  <li>If placing the queen doesn't lead to a solution, remove it (backtrack)</li>
+                </ul>
+              </li>
+              <li>If no row works, return false to trigger previous backtrack</li>
+            </ol>
+          </div>
+
+          <div style={styles.section}>
+            <h3 style={styles.sectionTitle}>🔑 Solution Representation</h3>
+            <div style={styles.solutionRep}>
+              {currentBoard.map((row, rowIndex) => {
+                const queenCol = row.indexOf('Q');
+                return (
+                  <div key={rowIndex} style={styles.solutionRow}>
+                    Row {rowIndex}: {queenCol !== -1 ? `Queen at column ${queenCol}` : 'No queen'}
+                  </div>
+                );
+              })}
+            </div>
+            <p style={styles.text}>
+              Each row shows the column position (0-indexed) of the queen in that row.
+            </p>
+          </div>
+
+          <div style={styles.section}>
+            <h3 style={styles.sectionTitle}>📊 Statistics</h3>
+            <div style={styles.statsGrid}>
+              <div style={styles.statCard}>
+                <div style={styles.statNumber}>{solutions.length}</div>
+                <div style={styles.statLabel}>Total Solutions</div>
+              </div>
+              <div style={styles.statCard}>
+                <div style={styles.statNumber}>{boardSize}</div>
+                <div style={styles.statLabel}>Board Size</div>
+              </div>
+              <div style={styles.statCard}>
+                <div style={styles.statNumber}>{queensPlaced}</div>
+                <div style={styles.statLabel}>Queens Placed</div>
+              </div>
+              <div style={styles.statCard}>
+                <div style={styles.statNumber}>{solveTime.toFixed(2)}ms</div>
+                <div style={styles.statLabel}>Solve Time</div>
+              </div>
+            </div>
+          </div>
+
+          <div style={styles.section}>
+            <h3 style={styles.sectionTitle}>🎯 Constraints</h3>
+            <div style={styles.constraints}>
+              <div style={styles.constraint}>
+                <div style={styles.constraintIcon}>← →</div>
+                <div>No two queens in same row</div>
+              </div>
+              <div style={styles.constraint}>
+                <div style={styles.constraintIcon}>↑ ↓</div>
+                <div>No two queens in same column</div>
+              </div>
+              <div style={styles.constraint}>
+                <div style={styles.constraintIcon}>↗ ↙</div>
+                <div>No two queens on same diagonal</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer style={styles.footer}>
+        <p style={styles.footerText}>
+          N-Queens Problem Visualization • Implemented with React • Uses Backtracking Algorithm
+        </p>
+        <p style={styles.footerHint}>
+          💡 <strong>Tip:</strong> Use the animation controls to see how the backtracking algorithm works step by step!
+        </p>
+      </footer>
+    </div>
+  );
+};
+
+// Inline Styles
+const styles = {
+  container: {
+    maxWidth: '1400px',
+    margin: '0 auto',
+    padding: '20px',
+    fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
+    backgroundColor: '#1a1a2e',
+    color: '#f0f0f0',
+    minHeight: '100vh',
+  },
+  header: {
+    textAlign: 'center',
+    marginBottom: '30px',
+    padding: '20px',
+    background: 'linear-gradient(135deg, #0f3460 0%, #16213e 100%)',
+    borderRadius: '10px',
+  },
+  title: {
+    fontSize: '2.5rem',
+    marginBottom: '10px',
+    background: 'linear-gradient(90deg, #00dbde 0%, #fc00ff 100%)',
+    WebkitBackgroundClip: 'text',
+    backgroundClip: 'text',
+    color: 'transparent',
+  },
+  subtitle: {
+    fontSize: '1.1rem',
+    opacity: 0.9,
+  },
+  controls: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '20px',
+    alignItems: 'center',
+    marginBottom: '30px',
+    padding: '20px',
+    backgroundColor: '#16213e',
+    borderRadius: '10px',
+  },
+  controlGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+  },
+  label: {
+    fontWeight: 'bold',
+  },
+  select: {
+    padding: '8px 15px',
+    borderRadius: '5px',
+    border: '1px solid #00dbde',
+    backgroundColor: '#1a1a2e',
+    color: 'white',
+    fontSize: '1rem',
+  },
+  slider: {
+    width: '150px',
+  },
+  speedValue: {
+    minWidth: '50px',
+    textAlign: 'center',
+  },
+  button: {
+    padding: '10px 25px',
+    backgroundColor: '#00dbde',
+    color: 'white',
+    border: 'none',
+    borderRadius: '5px',
+    cursor: 'pointer',
+    fontSize: '1rem',
+    fontWeight: 'bold',
+    transition: 'all 0.3s ease',
+  },
+  checkboxLabel: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+  },
+  checkbox: {
+    width: '18px',
+    height: '18px',
+  },
+  mainContent: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: '30px',
+    marginBottom: '30px',
+  },
+  boardContainer: {
+    backgroundColor: '#16213e',
+    padding: '20px',
+    borderRadius: '10px',
+  },
+  boardHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: '20px',
+  },
+  boardTitle: {
+    fontSize: '1.5rem',
+    color: '#00dbde',
+  },
+  stats: {
+    display: 'flex',
+    gap: '20px',
+  },
+  stat: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+  },
+  statLabel: {
+    fontSize: '0.9rem',
+    opacity: 0.8,
+  },
+  statValue: {
+    fontSize: '1.2rem',
+    fontWeight: 'bold',
+    color: '#00dbde',
+  },
+  chessboard: {
+    display: 'inline-block',
+    border: '3px solid #0f3460',
+    borderRadius: '5px',
+    overflow: 'hidden',
+    margin: '0 auto',
+    boxShadow: '0 10px 30px rgba(0, 0, 0, 0.5)',
+  },
+  boardRow: {
+    display: 'flex',
+  },
+  boardCell: {
+    width: '60px',
+    height: '60px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    fontSize: '1.5rem',
+    fontWeight: 'bold',
+  },
+  queen: {
+    fontSize: '2rem',
+    color: '#ff3366',
+    textShadow: '2px 2px 4px rgba(0, 0, 0, 0.5)',
+  },
+  cellCoords: {
+    position: 'absolute',
+    bottom: '2px',
+    right: '2px',
+    fontSize: '0.6rem',
+    color: 'rgba(0, 0, 0, 0.6)',
+  },
+  solutionNav: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: '20px',
+    padding: '15px',
+    backgroundColor: '#0f3460',
+    borderRadius: '5px',
+  },
+  navButton: {
+    padding: '8px 15px',
+    backgroundColor: '#00dbde',
+    color: 'white',
+    border: 'none',
+    borderRadius: '5px',
+    cursor: 'pointer',
+  },
+  solutionInfo: {
+    fontSize: '1.1rem',
+    fontWeight: 'bold',
+  },
+  animationControls: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: '20px',
+    padding: '15px',
+    backgroundColor: '#0f3460',
+    borderRadius: '5px',
+  },
+  smallButton: {
+    padding: '6px 12px',
+    backgroundColor: '#4a4a8a',
+    color: 'white',
+    border: 'none',
+    borderRadius: '5px',
+    cursor: 'pointer',
+    fontSize: '0.9rem',
+  },
+  stepInfo: {
+    textAlign: 'center',
+    fontSize: '0.9rem',
+  },
+  stepAction: {
+    fontSize: '0.8rem',
+    opacity: 0.8,
+    marginTop: '5px',
+  },
+  infoPanel: {
+    backgroundColor: '#16213e',
+    padding: '20px',
+    borderRadius: '10px',
+    overflowY: 'auto',
+    maxHeight: '800px',
+  },
+  section: {
+    marginBottom: '25px',
+    paddingBottom: '25px',
+    borderBottom: '1px solid #0f3460',
+  },
+  sectionTitle: {
+    fontSize: '1.2rem',
+    marginBottom: '15px',
+    color: '#00dbde',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+  },
+  text: {
+    lineHeight: '1.6',
+    opacity: 0.9,
+  },
+  algorithm: {
+    paddingLeft: '20px',
+    lineHeight: '1.8',
+  },
+  solutionRep: {
+    backgroundColor: '#0f3460',
+    padding: '15px',
+    borderRadius: '5px',
+    fontFamily: 'monospace',
+    marginBottom: '10px',
+  },
+  solutionRow: {
+    padding: '5px 0',
+  },
+  statsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, 1fr)',
+    gap: '15px',
+  },
+  statCard: {
+    backgroundColor: '#0f3460',
+    padding: '15px',
+    borderRadius: '5px',
+    textAlign: 'center',
+  },
+  statNumber: {
+    fontSize: '1.8rem',
+    fontWeight: 'bold',
+    color: '#00dbde',
+    marginBottom: '5px',
+  },
+  constraints: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '15px',
+  },
+  constraint: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '15px',
+    backgroundColor: '#0f3460',
+    padding: '15px',
+    borderRadius: '5px',
+  },
+  constraintIcon: {
+    fontSize: '1.5rem',
+    fontWeight: 'bold',
+    minWidth: '40px',
+  },
+  footer: {
+    textAlign: 'center',
+    padding: '20px',
+    backgroundColor: '#16213e',
+    borderRadius: '10px',
+    marginTop: '20px',
+  },
+  footerText: {
+    fontSize: '0.9rem',
+    opacity: 0.8,
+    marginBottom: '10px',
+  },
+  footerHint: {
+    fontSize: '0.9rem',
+    color: '#00dbde',
+  },
+};
+
+export default NQueensSolver;
